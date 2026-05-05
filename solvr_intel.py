@@ -25,10 +25,19 @@ Usage:
     ta    = intel.ta_quick("BTC")
 """
 
+import re
 import httpx
 from typing import Optional
 
 BASE_URL = "https://api.solvrbot.com"
+
+_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+
+
+def _validate_address(address: str) -> str:
+    if not _ADDRESS_RE.match(address):
+        raise ValueError(f"Invalid contract address: {address!r}")
+    return address.lower()
 
 
 class SolvrIntelError(Exception):
@@ -96,7 +105,7 @@ class SolvrIntel:
         Args:
             address: contract address (0x + 40 hex chars)
         """
-        return self._get(f"/api/v1/intel/{address}")
+        return self._get(f"/api/v1/intel/{_validate_address(address)}")
 
     def security_scan(self, address: str, chain: str = "base") -> dict:
         """Multi-source token security scan.
@@ -108,7 +117,9 @@ class SolvrIntel:
             address: contract address
             chain:   "base" (default) | "ethereum"
         """
-        return self._post("/api/v1/security/scan", address=address, chain=chain)
+        if chain not in ("base", "ethereum"):
+            raise ValueError(f"Unsupported chain: {chain!r}")
+        return self._post("/api/v1/security/scan", address=_validate_address(address), chain=chain)
 
     def bundles(self, address: str, max_early_buyers: int = 20) -> dict:
         """Detect coordinated insider buying patterns in the first buyers of a token.
@@ -117,11 +128,13 @@ class SolvrIntel:
             address:          contract address
             max_early_buyers: wallets to analyze (default 20, max 50)
         """
-        return self._post("/api/v1/security/bundles", address=address, max_early_buyers=max_early_buyers)
+        if not 1 <= max_early_buyers <= 50:
+            raise ValueError("max_early_buyers must be between 1 and 50")
+        return self._post("/api/v1/security/bundles", address=_validate_address(address), max_early_buyers=max_early_buyers)
 
     def dex_token(self, address: str) -> dict:
         """Token details by contract address — aggregates all pairs."""
-        return self._get(f"/api/v1/dex/token/{address}")
+        return self._get(f"/api/v1/dex/token/{_validate_address(address)}")
 
     def dex_analytics(self, q: str) -> dict:
         """Multi-timeframe price, volume, and liquidity analytics."""
@@ -203,13 +216,17 @@ class AsyncSolvrIntel:
         return await self._get("/api/v1/worlddata", query=query, country=country)
 
     async def token_intel(self, address):
-        return await self._get(f"/api/v1/intel/{address}")
+        return await self._get(f"/api/v1/intel/{_validate_address(address)}")
 
     async def security_scan(self, address, chain="base"):
-        return await self._post("/api/v1/security/scan", address=address, chain=chain)
+        if chain not in ("base", "ethereum"):
+            raise ValueError(f"Unsupported chain: {chain!r}")
+        return await self._post("/api/v1/security/scan", address=_validate_address(address), chain=chain)
 
     async def bundles(self, address, max_early_buyers=20):
-        return await self._post("/api/v1/security/bundles", address=address, max_early_buyers=max_early_buyers)
+        if not 1 <= max_early_buyers <= 50:
+            raise ValueError("max_early_buyers must be between 1 and 50")
+        return await self._post("/api/v1/security/bundles", address=_validate_address(address), max_early_buyers=max_early_buyers)
 
     async def ta_quick(self, symbol):
         return await self._post("/api/v1/ta/quick", symbol=symbol)

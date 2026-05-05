@@ -14,7 +14,10 @@ The rule is simple:
 """
 
 import os
+import re
 from solvr_intel import SolvrIntel, SolvrIntelError
+
+_ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
 SOLVR_API_KEY = os.environ["SOLVR_API_KEY"]
 
@@ -47,7 +50,15 @@ def check_before_transfer(token_address: str, recipient_wallet: str, amount_usd:
         "flags": [],
     }
 
-    # 1. Blocklist check — instant reject
+    # 1. Validate address formats before any network call
+    if not _ADDRESS_RE.match(token_address):
+        result["reason"] = f"Invalid token address format: {token_address!r}"
+        return result
+    if not _ADDRESS_RE.match(recipient_wallet):
+        result["reason"] = f"Invalid recipient address format: {recipient_wallet!r}"
+        return result
+
+    # 2. Blocklist check — instant reject
     if recipient_wallet.lower() in BLOCKED_WALLETS:
         result["reason"] = f"Recipient wallet is blocklisted: {recipient_wallet}"
         return result
